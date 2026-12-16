@@ -283,17 +283,17 @@
       <div class="p-6 sm:p-8 flex flex-col justify-center space-y-5">
         <div>
           <h2 class="text-xl font-extrabold text-slate-900">Masuk ke Portal SIRT</h2>
-          <p class="text-xs text-slate-500 mt-1">Gunakan akun RT Anda atau pilih akun demo cepat di bawah.</p>
+          <p class="text-xs text-slate-500 mt-1">Masuk menggunakan email dan password resmi RT 04 RW 01 Desa Hadiwarno.</p>
         </div>
 
         <div id="login-error" class="hidden p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium"></div>
 
         <form id="form-login" class="space-y-3.5">
           <div>
-            <label for="login-username" class="block text-xs font-semibold text-slate-700 mb-1">Username</label>
+            <label for="login-username" class="block text-xs font-semibold text-slate-700 mb-1">Email Akun</label>
             <div class="relative">
-              <i data-lucide="user" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
-              <input id="login-username" name="username" type="text" required autocomplete="username" placeholder="Masukkan username (mis. admin)" class="w-full pl-9 pr-3 py-2.5 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+              <i data-lucide="mail" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+              <input id="login-username" name="username" type="email" required autocomplete="email" placeholder="Masukkan email akun RT (mis. admin@rt04hadiwarno.id)" class="w-full pl-9 pr-3 py-2.5 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500" />
             </div>
           </div>
           <div>
@@ -312,33 +312,11 @@
           </button>
         </form>
 
-        <!-- Quick Demo Accounts -->
-        <div class="pt-3 border-t border-slate-100 space-y-2">
-          <p class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Coba Cepat (Akun Demo Bawaan)</p>
-          <div class="grid grid-cols-3 gap-2">
-            <button type="button" data-demo-login="admin" class="px-2.5 py-2 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-semibold text-center transition-colors">
-              Admin RT
-              <span class="block text-[10px] font-normal text-emerald-700">Akses Penuh</span>
-            </button>
-            <button type="button" data-demo-login="bendahara" class="px-2.5 py-2 rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-800 text-xs font-semibold text-center transition-colors">
-              Bendahara
-              <span class="block text-[10px] font-normal text-blue-700">Kelola Kas</span>
-            </button>
-            <button type="button" data-demo-login="warga" class="px-2.5 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold text-center transition-colors">
-              Warga
-              <span class="block text-[10px] font-normal text-slate-500">Surat &amp; Aduan</span>
-            </button>
-          </div>
-        </div>
-
-        <div class="pt-2 flex items-center justify-between gap-2 text-xs">
-          <span id="login-db-indicator" class="text-slate-500 inline-flex items-center gap-1.5">
-            <span class="w-2 h-2 rounded-full bg-amber-400"></span>
-            Penyimpanan: Lokal Browser
+        <div class="pt-3 border-t border-slate-100 flex items-center justify-between gap-2 text-xs">
+          <span id="login-db-indicator" class="text-emerald-700 font-medium inline-flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+            Supabase Cloud Aktif (Mode Produksi • RLS)
           </span>
-          <button id="btn-login-db-config" type="button" class="font-semibold text-emerald-700 hover:underline">
-            Atur DB Gratis (Supabase)
-          </button>
         </div>
       </div>
     </div>
@@ -1209,10 +1187,10 @@
 
       // Konfigurasi koneksi bawaan untuk deploy (isi URL & Anon Key Supabase agar semua HP otomatis terhubung)
       const DEFAULT_DEPLOY_CONFIG = {
-        enabled: false,
-        url: '',
-        anonKey: '',
-        authMode: 'quick',
+        enabled: true,
+        url: 'https://czcfplvyhqsyjomelmlf.supabase.co',
+        anonKey: 'sb_publishable_74iHHfUngXA0O9pWjR31pg_zZlic76s',
+        authMode: 'supabase_auth',
         table: 'sirt_store',
         publicTable: 'sirt_public',
         rowId: 'rt04_rw01_hadiwarno'
@@ -1652,6 +1630,15 @@
           const raw = localStorage.getItem(DB_CONFIG_KEY);
           if (raw) state.dbConfig = Object.assign(state.dbConfig, JSON.parse(raw));
         } catch (e) {}
+        if (DEFAULT_DEPLOY_CONFIG.enabled && DEFAULT_DEPLOY_CONFIG.url && DEFAULT_DEPLOY_CONFIG.anonKey) {
+          state.dbConfig.enabled = true;
+          state.dbConfig.url = DEFAULT_DEPLOY_CONFIG.url;
+          state.dbConfig.anonKey = DEFAULT_DEPLOY_CONFIG.anonKey;
+          state.dbConfig.authMode = DEFAULT_DEPLOY_CONFIG.authMode;
+          state.dbConfig.table = DEFAULT_DEPLOY_CONFIG.table;
+          state.dbConfig.publicTable = DEFAULT_DEPLOY_CONFIG.publicTable;
+          state.dbConfig.rowId = DEFAULT_DEPLOY_CONFIG.rowId;
+        }
       }
       function saveDbConfig() {
         try { localStorage.setItem(DB_CONFIG_KEY, JSON.stringify(state.dbConfig)); } catch (e) {}
@@ -1662,6 +1649,12 @@
           if (raw) {
             const parsed = JSON.parse(raw);
             if (parsed && parsed.username && parsed.role) {
+              if (state.dbConfig.authMode === 'supabase_auth' && (parsed.authProvider !== 'supabase' || !state.dbConfig.accessToken)) {
+                localStorage.removeItem(SESSION_KEY);
+                state.currentUser = null;
+                state.viewMode = 'public';
+                return;
+              }
               state.currentUser = parsed;
               state.viewMode = 'app';
             }
@@ -4514,8 +4507,9 @@
           setViewMode('public');
           showToast('Anda telah keluar dari SIRT 04/01.');
         });
-        ['btn-login-db-config', 'btn-open-db-modal', 'btn-db-status', 'btn-profil-db-config'].forEach(function (id) {
-          document.getElementById(id).addEventListener('click', openDbConfigModal);
+        ['btn-open-db-modal', 'btn-db-status', 'btn-profil-db-config'].forEach(function (id) {
+          const el = document.getElementById(id);
+          if (el) el.addEventListener('click', openDbConfigModal);
         });
         document.getElementById('btn-sync-now').addEventListener('click', function () { syncToSupabase(false); });
         document.getElementById('btn-profil-db-pull').addEventListener('click', function () { pullFromSupabase(false); });
