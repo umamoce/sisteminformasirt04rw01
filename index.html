@@ -293,7 +293,7 @@
             <label for="login-username" class="block text-xs font-semibold text-slate-700 mb-1">Email Akun</label>
             <div class="relative">
               <i data-lucide="mail" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
-              <input id="login-username" name="username" type="email" required autocomplete="email" placeholder="Masukkan email akun RT (mis. admin@rt04hadiwarno.id)" class="w-full pl-9 pr-3 py-2.5 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+              <input id="login-username" name="username" type="email" required autocomplete="email" placeholder="Masukkan email aktif (mis. ketua.rt04@gmail.com)" class="w-full pl-9 pr-3 py-2.5 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500" />
             </div>
           </div>
           <div>
@@ -1861,6 +1861,12 @@
           }
           if (/Password should be at least/i.test(msg)) {
             throw new Error('Password minimal 6 karakter untuk Supabase Auth.');
+          }
+          if (/is invalid/i.test(msg)) {
+            throw new Error('Domain email ditolak Supabase. Gunakan domain email aktif (mis. @gmail.com / @yahoo.com), bukan domain fiktif.');
+          }
+          if (/rate limit/i.test(msg) || res.status === 429) {
+            throw new Error('Batas kirim email Supabase tercapai. Matikan Confirm email di Supabase -> Authentication -> Providers -> Email.');
           }
           throw new Error(msg);
         }
@@ -4060,11 +4066,11 @@
         if (!requireRole(['admin'], 'Menambah akun')) return;
         const isSupa = isSupabaseAuthMode();
         openModal('Tambah Akun Login Baru',
-          (isSupa ? '<div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs leading-relaxed">Akun baru akan <strong>otomatis didaftarkan ke Supabase Authentication</strong>. Gunakan format email yang valid dan password minimal 6 karakter.</div>' : '') +
+          (isSupa ? '<div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs leading-relaxed">Akun baru akan <strong>otomatis didaftarkan ke Supabase Authentication</strong>. Gunakan domain email aktif (mis. <strong>@gmail.com</strong> / <strong>@yahoo.com</strong>) dan password min. 6 karakter.</div>' : '') +
           '<form id="form-user" class="space-y-3 text-sm">' +
             '<div><label class="block text-xs font-semibold mb-1">Nama *</label><input name="nama" required class="w-full px-3 py-2 rounded-xl border" /></div>' +
             '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">' +
-              '<div><label class="block text-xs font-semibold mb-1">' + (isSupa ? 'Email Akun *' : 'Username *') + '</label><input name="username" type="' + (isSupa ? 'email' : 'text') + '" required placeholder="' + (isSupa ? 'warga@rt04hadiwarno.id' : 'mis. sekretaris') + '" class="w-full px-3 py-2 rounded-xl border" /></div>' +
+              '<div><label class="block text-xs font-semibold mb-1">' + (isSupa ? 'Email Akun *' : 'Username *') + '</label><input name="username" type="' + (isSupa ? 'email' : 'text') + '" required placeholder="' + (isSupa ? 'warga.rt04@gmail.com' : 'mis. sekretaris') + '" class="w-full px-3 py-2 rounded-xl border" /></div>' +
               '<div><label class="block text-xs font-semibold mb-1">Peran</label><select name="role" class="w-full px-3 py-2 rounded-xl border bg-white"><option value="admin">Admin RT</option><option value="bendahara">Bendahara</option><option value="warga" selected>Warga</option></select></div>' +
             '</div>' +
             '<div><label class="block text-xs font-semibold mb-1">Password * (min. 6 karakter)</label><input name="password" type="password" required minlength="6" class="w-full px-3 py-2 rounded-xl border" /></div>' +
