@@ -1598,7 +1598,7 @@
         darkMode: false,
         dbConfig: Object.assign({
           enabled: false, url: '', anonKey: '', authMode: 'quick', table: 'sirt_store', publicTable: 'sirt_public',
-          rowId: 'rt04_rw01_hadiwarno', lastSync: '', lastUpdatedAt: '', accessToken: '', refreshToken: '', userEmail: '', status: 'local'
+          rowId: 'rt04_rw01_hadiwarno', lastSync: '', lastUpdatedAt: '', accessToken: '', refreshToken: '', userEmail: '', status: DEFAULT_DEPLOY_CONFIG.enabled ? 'syncing' : 'local'
         }, DEFAULT_DEPLOY_CONFIG),
         data: getDefaultData()
       };
@@ -1776,7 +1776,14 @@
         });
         const authData = await res.json().catch(function () { return {}; });
         if (!res.ok || !authData.access_token || !authData.user) {
-          throw new Error(authData.error_description || authData.msg || 'Email atau password Supabase tidak valid.');
+          const rawMsg = authData.error_description || authData.msg || authData.error || '';
+          if (/Email not confirmed/i.test(rawMsg)) {
+            throw new Error('Email belum dikonfirmasi di Supabase. Buka Authentication -> Users di Supabase lalu konfirmasi user tersebut.');
+          }
+          if (/Invalid login credentials/i.test(rawMsg)) {
+            throw new Error('Email atau password salah. Pastikan akun sudah dibuat di Supabase -> Authentication -> Users.');
+          }
+          throw new Error(rawMsg || 'Gagal login ke Supabase Auth (HTTP ' + res.status + ').');
         }
         cfg.accessToken = authData.access_token;
         cfg.refreshToken = authData.refresh_token || '';
@@ -2056,7 +2063,17 @@
           if (sbDesc) sbDesc.textContent = cfg.lastError ? cfg.lastError : 'Cek URL/Key/SQL Supabase. Data tetap aman di lokal.';
           if (profilMeta) profilMeta.textContent = 'Error terakhir: ' + (cfg.lastError || 'Cek URL/Key/SQL Supabase.');
           if (sbSync) sbSync.classList.remove('hidden');
+          if (loginInd) loginInd.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-500"></span>Database: Supabase Cloud (Mode Produksi • RLS)';
           if (profilBadge) { profilBadge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-rose-100 text-rose-800'; profilBadge.textContent = 'Gagal Terhubung'; }
+        } else if (isCloud) {
+          if (btnHeader) btnHeader.innerHTML = '<i data-lucide="cloud" class="w-3.5 h-3.5 text-emerald-600"></i><span>Supabase Cloud</span>';
+          if (sbCard) sbCard.className = 'rounded-xl bg-emerald-50/70 border border-emerald-200 p-2.5';
+          if (sbTitle) sbTitle.innerHTML = '<i data-lucide="cloud" class="w-3.5 h-3.5 shrink-0 text-emerald-700"></i><span class="text-emerald-800">Supabase Cloud Aktif</span>';
+          if (sbDesc) sbDesc.textContent = 'Menghubungkan ke Supabase Cloud...';
+          if (sbSync) sbSync.classList.remove('hidden');
+          if (loginInd) loginInd.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-500"></span>Database: Supabase Cloud (Mode Produksi • RLS)';
+          if (profilBadge) { profilBadge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800'; profilBadge.textContent = 'Supabase Cloud'; }
+          if (profilMeta) profilMeta.textContent = 'Terkonfigurasi ke ' + cleanSupabaseUrl(cfg.url) + ' (Mode Produksi • RLS).';
         } else {
           if (btnHeader) btnHeader.innerHTML = '<i data-lucide="cloud-off" class="w-3.5 h-3.5 text-amber-600"></i><span>DB: Lokal</span>';
           if (sbCard) sbCard.className = 'rounded-xl bg-amber-50 border border-amber-200/80 p-2.5';
@@ -4468,6 +4485,8 @@
           const un = String(document.getElementById('login-username').value || '').trim().toLowerCase();
           const pw = String(document.getElementById('login-password').value || '');
           if (isSupabaseAuthMode()) {
+            const btnSubmit = e.target.querySelector('button[type="submit"]');
+            if (btnSubmit) { btnSubmit.disabled = true; btnSubmit.textContent = 'Memverifikasi ke Supabase...'; }
             try {
               const user = await supabaseSignIn(un, pw);
               errBox.classList.add('hidden');
@@ -4479,8 +4498,13 @@
               setViewMode('app');
               showToast('Selamat datang, ' + user.nama + ' (Supabase Auth)!');
             } catch (err) {
-              errBox.textContent = (err && err.message) ? err.message : 'Gagal masuk lewat Supabase Auth. Gunakan email & password akun Supabase.';
+              const msg = (err && err.message) ? err.message : 'Gagal masuk lewat Supabase Auth.';
+              errBox.textContent = /Failed to fetch|NetworkError/i.test(msg)
+                ? 'Tidak dapat terhubung ke server Supabase. Cek koneksi internet (jika dibuka di pratinjau Canvas, unduh file lalu buka di browser/Vercel).'
+                : msg;
               errBox.classList.remove('hidden');
+            } finally {
+              if (btnSubmit) { btnSubmit.disabled = false; btnSubmit.innerHTML = '<i data-lucide="log-in" class="w-4 h-4"></i> Masuk ke Sistem'; if (window.lucide) lucide.createIcons(); }
             }
             return;
           }
@@ -4525,6 +4549,7 @@
         loadSession();
         bindEvents();
         setViewMode(state.currentUser ? 'app' : 'public');
+        renderDbStatusUI();
         if (state.dbConfig.enabled && state.dbConfig.url && state.dbConfig.anonKey) {
           pullFromSupabase(true);
         }
