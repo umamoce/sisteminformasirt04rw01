@@ -297,7 +297,7 @@
             </div>
           </div>
           <div>
-            <label for="login-password" class="block text-xs font-semibold text-slate-700 mb-1">Password</label>
+            <div class="flex items-center justify-between mb-1"><label for="login-password" class="block text-xs font-semibold text-slate-700">Password</label><button id="btn-forgot-password" type="button" class="text-[11px] font-semibold text-emerald-700 hover:underline">Lupa Password?</button></div>
             <div class="relative">
               <i data-lucide="lock" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
               <input id="login-password" name="password" type="password" required autocomplete="current-password" placeholder="Masukkan password" class="w-full pl-9 pr-10 py-2.5 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500" />
@@ -447,6 +447,7 @@
               <p id="header-user-role" class="text-[10px] font-semibold text-emerald-700 uppercase">Admin</p>
             </div>
           </div>
+          <button id="btn-my-password" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl border border-slate-200 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-200 text-slate-600 text-xs font-semibold transition-colors" title="Ubah password akun saya"><i data-lucide="key-round" class="w-4 h-4"></i><span class="hidden lg:inline">Password</span></button>
           <button id="btn-logout" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl border border-slate-200 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 text-slate-600 text-xs font-semibold transition-colors" title="Keluar dari akun">
             <i data-lucide="log-out" class="w-4 h-4"></i>
             <span class="hidden md:inline">Keluar</span>
@@ -1231,20 +1232,34 @@
       ].join('\n');
 
       const SUPABASE_SQL_PROD = [
-        '-- MODE PRODUKSI AMAN (Supabase Auth + RLS + Pemisahan Data Publik & Privat)',
+        '-- MODE PRODUKSI AMAN (Super Admin + Role Pengurus + Supabase Auth + RLS)',
         '-- 1. Tabel Peran Pengurus & Warga (terhubung ke auth.users)',
         'CREATE TABLE IF NOT EXISTS public.profiles (',
         '  id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,',
         '  nama TEXT NOT NULL,',
-        '  role TEXT NOT NULL CHECK (role IN (\'admin\',\'bendahara\',\'warga\')) DEFAULT \'warga\',',
+        '  role TEXT NOT NULL CHECK (role IN (\'super_admin\',\'admin\',\'bendahara\',\'pengurus\',\'warga\')) DEFAULT \'warga\',',
         '  created_at TIMESTAMPTZ DEFAULT NOW()',
         ');',
+        '-- Jika tabel profiles sudah ada sebelumnya, perbarui aturan CHECK role:',
+        'ALTER TABLE public.profiles DROP CONSTRAINT IF EXISTS profiles_role_check;',
+        'ALTER TABLE public.profiles ADD CONSTRAINT profiles_role_check',
+        '  CHECK (role IN (\'super_admin\',\'admin\',\'bendahara\',\'pengurus\',\'warga\'));',
+        '',
+        'CREATE OR REPLACE FUNCTION public.is_sirt_admin()',
+        'RETURNS BOOLEAN LANGUAGE sql SECURITY DEFINER SET search_path = public AS $$',
+        '  SELECT EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND role IN (\'super_admin\',\'admin\'));',
+        '$$;',
+        '',
         'ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;',
         'DROP POLICY IF EXISTS "User baca profil sendiri" ON public.profiles;',
+        'DROP POLICY IF EXISTS "Admin kelola profil" ON public.profiles;',
         'CREATE POLICY "User baca profil sendiri" ON public.profiles',
-        '  FOR SELECT USING (auth.uid() = id);',
+        '  FOR SELECT USING (auth.uid() = id OR public.is_sirt_admin());',
+        'CREATE POLICY "Admin kelola profil" ON public.profiles',
+        '  FOR UPDATE USING (public.is_sirt_admin() AND role <> \'super_admin\')',
+        '  WITH CHECK (public.is_sirt_admin() AND role <> \'super_admin\');',
         '',
-        '-- 2. Tabel Data Privat RT (NIK, KK, Kas, Surat) — HANYA untuk akun login terverifikasi',
+        '-- 2. Tabel Data Privat RT (NIK, KK, Kas, Surat) — HANYA akun login terverifikasi',
         'CREATE TABLE IF NOT EXISTS public.sirt_store (',
         '  id TEXT PRIMARY KEY,',
         '  payload JSONB NOT NULL,',
@@ -1258,9 +1273,9 @@
         '  EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = auth.uid())',
         ');',
         'CREATE POLICY "Pengurus tulis sirt_store" ON public.sirt_store FOR ALL USING (',
-        '  EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = auth.uid() AND p.role IN (\'admin\',\'bendahara\'))',
+        '  EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = auth.uid() AND p.role IN (\'super_admin\',\'admin\',\'bendahara\',\'pengurus\'))',
         ') WITH CHECK (',
-        '  EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = auth.uid() AND p.role IN (\'admin\',\'bendahara\'))',
+        '  EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = auth.uid() AND p.role IN (\'super_admin\',\'admin\',\'bendahara\',\'pengurus\'))',
         ');',
         '',
         '-- 3. Tabel Ringkasan Publik (Tanpa NIK/KK) — Aman dibaca pengunjung portal',
@@ -1274,21 +1289,18 @@
         'DROP POLICY IF EXISTS "Pengurus tulis sirt_public" ON public.sirt_public;',
         'CREATE POLICY "Publik baca sirt_public" ON public.sirt_public FOR SELECT USING (true);',
         'CREATE POLICY "Pengurus tulis sirt_public" ON public.sirt_public FOR ALL USING (',
-        '  EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = auth.uid() AND p.role IN (\'admin\',\'bendahara\'))',
+        '  EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = auth.uid() AND p.role IN (\'super_admin\',\'admin\',\'bendahara\',\'pengurus\'))',
         ') WITH CHECK (',
-        '  EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = auth.uid() AND p.role IN (\'admin\',\'bendahara\'))',
+        '  EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = auth.uid() AND p.role IN (\'super_admin\',\'admin\',\'bendahara\',\'pengurus\'))',
         ');',
         '',
-        'GRANT USAGE ON SCHEMA public TO anon, authenticated;',
-        'GRANT SELECT ON public.profiles TO authenticated;',
-        '',
-        '-- 4. Trigger Otomatis: akun baru dari form aplikasi langsung masuk ke public.profiles',
+        '-- 4. Trigger Otomatis: akun baru dari form Data Warga langsung masuk ke public.profiles',
         'CREATE OR REPLACE FUNCTION public.handle_new_sirt_user()',
         'RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$',
         'DECLARE v_role TEXT; v_nama TEXT;',
         'BEGIN',
         '  v_role := COALESCE(NEW.raw_user_meta_data->>\'role\', \'warga\');',
-        '  IF v_role NOT IN (\'admin\',\'bendahara\',\'warga\') THEN v_role := \'warga\'; END IF;',
+        '  IF v_role NOT IN (\'super_admin\',\'admin\',\'bendahara\',\'pengurus\',\'warga\') THEN v_role := \'warga\'; END IF;',
         '  v_nama := COALESCE(NULLIF(NEW.raw_user_meta_data->>\'nama\', \'\'), split_part(NEW.email, \'@\', 1));',
         '  INSERT INTO public.profiles (id, nama, role) VALUES (NEW.id, v_nama, v_role)',
         '  ON CONFLICT (id) DO UPDATE SET nama = EXCLUDED.nama, role = EXCLUDED.role;',
@@ -1297,13 +1309,18 @@
         'DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;',
         'CREATE TRIGGER on_auth_user_created AFTER INSERT ON auth.users',
         '  FOR EACH ROW EXECUTE FUNCTION public.handle_new_sirt_user();',
+        '',
+        'GRANT USAGE ON SCHEMA public TO anon, authenticated;',
+        'GRANT SELECT, UPDATE ON public.profiles TO authenticated;',
         'GRANT SELECT, INSERT, UPDATE ON public.sirt_store TO authenticated;',
         'GRANT SELECT ON public.sirt_public TO anon, authenticated;',
         'GRANT INSERT, UPDATE ON public.sirt_public TO authenticated;',
-        'NOTIFY pgrst, \\\'reload schema\\\';',
+        'NOTIFY pgrst, \'reload schema\';',
         '',
-        '-- LANGKAH TERAKHIR: Buat akun admin di Authentication -> Users, lalu jalankan:',
-        '-- INSERT INTO public.profiles (id, nama, role) VALUES (\'UUID-USER-ANDA\', \'Ketua RT 04\', \'admin\');'
+        '-- TETAPKAN AKUN PERTAMA ANDA SEBAGAI SUPER ADMIN (ganti email Anda lalu jalankan):',
+        '-- INSERT INTO public.profiles (id, nama, role)',
+        '-- SELECT id, \'Super Admin RT 04\', \'super_admin\' FROM auth.users WHERE email = \'email-anda@gmail.com\'',
+        '-- ON CONFLICT (id) DO UPDATE SET role = \'super_admin\';'
       ].join('\n');
 
       function esc(str) {
@@ -1684,10 +1701,13 @@
         } catch (e) {}
       }
 
-      function isAdmin() { return state.currentUser && state.currentUser.role === 'admin'; }
-      function canManageFinance() { return state.currentUser && (state.currentUser.role === 'admin' || state.currentUser.role === 'bendahara'); }
+      function isSuperAdmin() { return state.currentUser && state.currentUser.role === 'super_admin'; }
+      function isAdmin() { return state.currentUser && (state.currentUser.role === 'super_admin' || state.currentUser.role === 'admin'); }
+      function canManageFinance() { return state.currentUser && (state.currentUser.role === 'super_admin' || state.currentUser.role === 'admin' || state.currentUser.role === 'bendahara'); }
       function requireRole(roles, label) {
-        if (!state.currentUser || roles.indexOf(state.currentUser.role) === -1) {
+        const curRole = state.currentUser ? state.currentUser.role : '';
+        const allowed = curRole && (roles.indexOf(curRole) !== -1 || (curRole === 'super_admin' && roles.indexOf('admin') !== -1));
+        if (!allowed) {
           showToast('Akses dibatasi: ' + label + ' hanya untuk pengurus berwenang.', 'warning');
           return false;
         }
@@ -1875,7 +1895,118 @@
         return { id: (newUser && newUser.id) ? newUser.id : uid('u'), needsConfirm: needsConfirm };
       }
 
-      function buildPublicSnapshot(data) {
+      async function supabaseUpdateMyPassword(newPassword, overrideToken) {
+        const cfg = state.dbConfig;
+        const baseUrl = cleanSupabaseUrl(cfg.url);
+        const token = overrideToken || cfg.accessToken;
+        if (!token) throw new Error('Sesi Supabase tidak aktif. Silakan login ulang.');
+        const res = await fetch(baseUrl + '/auth/v1/user', {
+          method: 'PUT',
+          headers: { 'apikey': cfg.anonKey, 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ password: newPassword })
+        });
+        const data = await res.json().catch(function () { return {}; });
+        if (!res.ok) {
+          throw new Error(data.msg || data.error_description || data.message || ('HTTP ' + res.status));
+        }
+        return true;
+      }
+
+      async function supabaseSendPasswordReset(email) {
+        const cfg = state.dbConfig;
+        const baseUrl = cleanSupabaseUrl(cfg.url);
+        const redirectTo = (location.protocol === 'http:' || location.protocol === 'https:') ? (location.origin + location.pathname) : undefined;
+        const bodyObj = redirectTo ? { email: email, redirect_to: redirectTo } : { email: email };
+        const res = await fetch(baseUrl + '/auth/v1/recover', {
+          method: 'POST',
+          headers: { 'apikey': cfg.anonKey, 'Content-Type': 'application/json' },
+          body: JSON.stringify(bodyObj)
+        });
+        const data = await res.json().catch(function () { return {}; });
+        if (!res.ok) {
+          const msg = data.msg || data.error_description || data.error || ('HTTP ' + res.status);
+          if (/rate limit/i.test(msg) || res.status === 429) {
+            throw new Error('Batas kirim email reset tercapai. Tunggu beberapa menit sebelum mencoba lagi.');
+          }
+          throw new Error(msg);
+        }
+        return true;
+      }
+
+      async function supabaseUpdateProfileRole(userId, newRole) {
+        const cfg = state.dbConfig;
+        const baseUrl = cleanSupabaseUrl(cfg.url);
+        const res = await fetch(baseUrl + '/rest/v1/profiles?id=eq.' + encodeURIComponent(userId), {
+          method: 'PATCH',
+          headers: getSupabaseHeaders({ 'Content-Type': 'application/json', 'Prefer': 'return=representation' }),
+          body: JSON.stringify({ role: newRole })
+        });
+        if (!res.ok) throw new Error(await parseSupabaseError(res));
+        return true;
+      }
+
+      function openMyPasswordModal(recoveryToken) {
+        openModal(recoveryToken ? 'Buat Password Baru (Pemulihan Akun)' : 'Ubah Password Akun Saya',
+          '<form id="form-my-pass" class="space-y-3 text-sm">' +
+            '<p class="text-xs text-slate-600">' + (recoveryToken ? 'Masukkan password baru untuk akun Supabase Anda (minimal 6 karakter).' : 'Password baru langsung diperbarui ke Supabase Auth untuk akun <strong>' + esc(state.currentUser ? state.currentUser.username : '') + '</strong>.') + '</p>' +
+            '<div><label class="block text-xs font-semibold mb-1">Password Baru * (min. 6 karakter)</label><input name="p1" type="password" required minlength="6" class="w-full px-3 py-2 rounded-xl border border-slate-200" /></div>' +
+            '<div><label class="block text-xs font-semibold mb-1">Ulangi Password Baru *</label><input name="p2" type="password" required minlength="6" class="w-full px-3 py-2 rounded-xl border border-slate-200" /></div>' +
+            '<div class="flex justify-end gap-2 pt-3 border-t"><button type="button" id="mypass-cancel" class="px-4 py-2 rounded-xl border">Batal</button><button type="submit" id="mypass-submit" class="px-4 py-2 rounded-xl bg-emerald-600 text-white font-semibold">Simpan Password Baru</button></div>' +
+          '</form>'
+        );
+        document.getElementById('mypass-cancel').addEventListener('click', closeModal);
+        document.getElementById('form-my-pass').addEventListener('submit', async function (e) {
+          e.preventDefault();
+          const fd = new FormData(e.target);
+          const p1 = String(fd.get('p1') || '');
+          const p2 = String(fd.get('p2') || '');
+          if (p1 !== p2) { showToast('Konfirmasi password tidak cocok.', 'error'); return; }
+          const btn = document.getElementById('mypass-submit');
+          if (btn) { btn.disabled = true; btn.textContent = 'Menyimpan...'; }
+          try {
+            if (isSupabaseAuthMode() || recoveryToken) {
+              await supabaseUpdateMyPassword(p1, recoveryToken);
+              if (recoveryToken && history.replaceState) history.replaceState(null, '', location.pathname);
+              closeModal();
+              showToast('Password berhasil diperbarui! Silakan login dengan password baru Anda.');
+            } else if (state.currentUser) {
+              const u = (state.data.users || []).find(function (x) { return x.id === state.currentUser.id; });
+              if (u) { u.passPlainDemo = ''; u.passHash = await hashPassword(p1); saveState(); }
+              closeModal(); showToast('Password lokal diperbarui.');
+            }
+          } catch (err) {
+            showToast('Gagal mengubah password: ' + ((err && err.message) ? err.message : 'Coba login ulang'), 'error');
+            if (btn) { btn.disabled = false; btn.textContent = 'Simpan Password Baru'; }
+          }
+        });
+      }
+
+      function openForgotPasswordModal(prefillEmail) {
+        openModal('Reset Password via Email',
+          '<form id="form-forgot-pass" class="space-y-3 text-sm">' +
+            '<p class="text-xs text-slate-600 leading-relaxed">Masukkan alamat email akun yang terdaftar. Supabase akan mengirimkan tautan pemulihan password ke kotak masuk email tersebut.</p>' +
+            '<div><label class="block text-xs font-semibold mb-1">Email Akun *</label><input name="email" type="email" required value="' + esc(prefillEmail || '') + '" placeholder="nama.warga@gmail.com" class="w-full px-3 py-2 rounded-xl border border-slate-200" /></div>' +
+            '<div class="flex justify-end gap-2 pt-3 border-t"><button type="button" id="forgot-cancel" class="px-4 py-2 rounded-xl border">Batal</button><button type="submit" id="forgot-submit" class="px-4 py-2 rounded-xl bg-emerald-600 text-white font-semibold">Kirim Tautan Reset</button></div>' +
+          '</form>'
+        );
+        document.getElementById('forgot-cancel').addEventListener('click', closeModal);
+        document.getElementById('form-forgot-pass').addEventListener('submit', async function (e) {
+          e.preventDefault();
+          const email = String(new FormData(e.target).get('email') || '').trim().toLowerCase();
+          const btn = document.getElementById('forgot-submit');
+          if (btn) { btn.disabled = true; btn.textContent = 'Mengirim...'; }
+          try {
+            await supabaseSendPasswordReset(email);
+            closeModal();
+            showToast('Tautan reset password telah dikirim ke ' + email + '. Cek Inbox atau folder Spam.');
+          } catch (err) {
+            showToast('Gagal kirim reset password: ' + ((err && err.message) ? err.message : 'Cek email'), 'error');
+            if (btn) { btn.disabled = false; btn.textContent = 'Kirim Tautan Reset'; }
+          }
+        });
+      }
+
+            function buildPublicSnapshot(data) {
         const d = data || {};
         const warga = Array.isArray(d.warga) ? d.warga : [];
         const kkSet = new Set(warga.map(function (w) { return w.noKK; }).filter(Boolean));
@@ -3249,15 +3380,54 @@
         const grid = document.getElementById('users-list-grid');
         panel.classList.toggle('hidden', !isAdmin());
         if (!isAdmin()) return;
-        grid.innerHTML = (state.data.users || []).map(function (u) {
-          const rb = u.role === 'admin' ? 'bg-emerald-100 text-emerald-800' : u.role === 'bendahara' ? 'bg-blue-100 text-blue-800' : 'bg-slate-100 text-slate-700';
-          return '<div class="p-4 rounded-xl border border-slate-200 bg-slate-50/50 flex flex-col justify-between gap-3"><div><div class="flex items-center justify-between"><span class="font-mono text-xs font-bold text-slate-700">@' + esc(u.username) + '</span><span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ' + rb + '">' + esc(u.role) + '</span></div><p class="font-bold text-slate-900 text-sm mt-1.5">' + esc(u.nama) + '</p></div><div class="flex justify-end gap-2 pt-2 border-t border-slate-200/70"><button type="button" data-change-pass="' + esc(u.id) + '" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-emerald-700 text-xs font-semibold">Ubah Password</button>' + (u.username !== (state.currentUser && state.currentUser.username) ? '<button type="button" data-del-user="' + esc(u.id) + '" class="px-2 py-1 text-xs text-rose-600">Hapus</button>' : '') + '</div></div>';
+        const roleLabels = { super_admin: 'Super Admin', admin: 'Admin RT', bendahara: 'Bendahara', pengurus: 'Pengurus RT', warga: 'Warga' };
+        const roleColors = {
+          super_admin: 'bg-purple-100 text-purple-800',
+          admin: 'bg-emerald-100 text-emerald-800',
+          bendahara: 'bg-blue-100 text-blue-800',
+          pengurus: 'bg-amber-100 text-amber-800',
+          warga: 'bg-slate-100 text-slate-700'
+        };
+        const isSupa = isSupabaseAuthMode();
+        const list = state.data.users || [];
+        if (!list.length) {
+          grid.innerHTML = '<div class="sm:col-span-2 lg:col-span-3 p-5 rounded-xl border border-dashed border-slate-300 text-center text-xs text-slate-500">Belum ada akun warga terdaftar. Aktifkan akun login saat menambah/mengedit data di menu <strong>Data Warga</strong>.</div>';
+          return;
+        }
+        grid.innerHTML = list.map(function (u) {
+          const isSelf = state.currentUser && (u.username === state.currentUser.username || u.id === state.currentUser.id);
+          const isSuper = u.role === 'super_admin';
+          const rb = roleColors[u.role] || roleColors.warga;
+          const roleControl = isSuper
+            ? '<span class="text-[11px] font-semibold text-purple-700">Akun Utama (Terkunci)</span>'
+            : '<select data-set-role="' + esc(u.id) + '" class="px-2 py-1 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700">' +
+                ['warga', 'pengurus', 'bendahara', 'admin'].map(function (r) {
+                  return '<option value="' + r + '"' + (u.role === r ? ' selected' : '') + '>' + roleLabels[r] + '</option>';
+                }).join('') +
+              '</select>';
+          const passBtn = isSupa
+            ? '<button type="button" data-reset-email="' + esc(u.username) + '" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-emerald-700 text-xs font-semibold hover:bg-emerald-50">Kirim Reset</button>'
+            : '<button type="button" data-change-pass="' + esc(u.id) + '" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-emerald-700 text-xs font-semibold">Ubah Password</button>';
+          return '<div class="p-4 rounded-xl border border-slate-200 bg-slate-50/50 flex flex-col justify-between gap-3">' +
+            '<div>' +
+              '<div class="flex items-center justify-between gap-2"><span class="font-mono text-[11px] font-bold text-slate-700 truncate">' + esc(u.username) + '</span><span class="px-2 py-0.5 rounded-full text-[10px] font-semibold shrink-0 ' + rb + '">' + esc(roleLabels[u.role] || u.role) + '</span></div>' +
+              '<p class="font-bold text-slate-900 text-sm mt-1.5">' + esc(u.nama) + '</p>' +
+              (u.wargaId ? '<p class="text-[10px] text-emerald-700 mt-0.5">Tertaut ke Buku Induk Warga</p>' : '') +
+            '</div>' +
+            '<div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/70">' +
+              roleControl +
+              '<div class="flex items-center gap-1.5">' +
+                passBtn +
+                (!isSuper && !isSelf ? '<button type="button" data-del-user="' + esc(u.id) + '" class="px-2 py-1 text-xs text-rose-600 hover:underline">Hapus</button>' : '') +
+              '</div>' +
+            '</div>' +
+          '</div>';
         }).join('');
       }
 
       function applyAuthUI() {
         if (state.currentUser) {
-          const roleMap = { admin: 'Admin RT', bendahara: 'Bendahara', warga: 'Warga RT 04' };
+          const roleMap = { super_admin: 'Super Admin', admin: 'Admin RT', bendahara: 'Bendahara', pengurus: 'Pengurus RT', warga: 'Warga RT 04' };
           document.getElementById('header-user-name').textContent = state.currentUser.nama;
           document.getElementById('header-user-role').textContent = roleMap[state.currentUser.role] || state.currentUser.role;
           ['btn-add-warga', 'btn-import-warga-excel', 'btn-reset-data', 'btn-profil-db-config', 'btn-clear-audit'].forEach(function (id) {
@@ -3530,6 +3700,22 @@
 
       function openWargaForm(editId) {
         const ex = editId ? state.data.warga.find(function (w) { return w.id === editId; }) : null;
+        const hasAkun = !!(ex && ex.emailAkun);
+        const akunBlock = hasAkun
+          ? '<div class="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-2">' +
+              '<div class="flex items-center justify-between gap-2"><span class="text-xs font-bold text-emerald-900">Akun Login Portal Warga</span><span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-semibold">Aktif</span></div>' +
+              '<p class="text-xs text-slate-700">Email Login: <strong class="font-mono">' + esc(ex.emailAkun) + '</strong></p>' +
+              '<div class="flex items-center justify-between gap-2 pt-1"><span class="text-[11px] text-slate-500">Peran akun diatur di tab Profil RT → Manajemen Akun.</span><button type="button" id="btn-warga-reset-pass" class="px-2.5 py-1 rounded-lg bg-white border border-emerald-300 text-emerald-800 text-[11px] font-semibold hover:bg-emerald-50">Kirim Reset Password</button></div>' +
+            '</div>'
+          : '<div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">' +
+              '<label class="flex items-center gap-2 cursor-pointer"><input id="chk-warga-akun" name="buatAkun" type="checkbox" class="rounded border-slate-300 text-emerald-600" /><span class="text-xs font-bold text-slate-800">Aktifkan Akun Login Portal untuk warga ini (Opsional)</span></label>' +
+              '<div id="warga-akun-fields" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">' +
+                '<div><label class="block text-xs font-semibold mb-1">Email Akun Aktif *</label><input id="inp-warga-email" name="emailAkun" type="email" placeholder="nama.warga@gmail.com" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs" /></div>' +
+                '<div><label class="block text-xs font-semibold mb-1">Password Awal * (min. 6 karakter)</label><input id="inp-warga-pass" name="passAkun" type="password" minlength="6" placeholder="Minimal 6 karakter" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs" /></div>' +
+                '<p class="sm:col-span-2 text-[11px] text-slate-500">Password hanya dikirim ke Supabase Auth dan tidak disimpan di data warga. Hak akses (Admin/Bendahara/Pengurus) diatur di Manajemen Akun.</p>' +
+              '</div>' +
+            '</div>';
+
         openModal(ex ? 'Edit Data Warga' : 'Tambah Data Warga Baru',
           '<form id="form-warga" class="space-y-3 text-sm">' +
             '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><div><label class="block text-xs font-semibold mb-1">Nomor KK *</label><input name="noKK" required value="' + esc(ex ? ex.noKK : '') + '" class="w-full px-3 py-2 rounded-xl border border-slate-200" /></div><div><label class="block text-xs font-semibold mb-1">NIK *</label><input name="nik" required value="' + esc(ex ? ex.nik : '') + '" class="w-full px-3 py-2 rounded-xl border border-slate-200" /></div></div>' +
@@ -3537,17 +3723,87 @@
             '<div class="grid grid-cols-3 gap-3"><div><label class="block text-xs font-semibold mb-1">JK</label><select name="jk" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"><option value="L"' + (ex && ex.jk === 'L' ? ' selected' : '') + '>L</option><option value="P"' + (ex && ex.jk === 'P' ? ' selected' : '') + '>P</option></select></div><div><label class="block text-xs font-semibold mb-1">Tgl Lahir</label><input type="date" name="tglLahir" value="' + esc(ex ? ex.tglLahir : '1990-01-01') + '" class="w-full px-3 py-2 rounded-xl border border-slate-200" /></div><div><label class="block text-xs font-semibold mb-1">Status KK</label><select name="statusKeluarga" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white">' + ['Kepala Keluarga', 'Istri', 'Anak', 'Orang Tua', 'Lainnya'].map(function (s) { return '<option value="' + s + '"' + (ex && ex.statusKeluarga === s ? ' selected' : '') + '>' + s + '</option>'; }).join('') + '</select></div></div>' +
             '<div class="grid grid-cols-2 gap-3"><div><label class="block text-xs font-semibold mb-1">Pekerjaan</label><input name="pekerjaan" value="' + esc(ex ? ex.pekerjaan : '') + '" class="w-full px-3 py-2 rounded-xl border border-slate-200" /></div><div><label class="block text-xs font-semibold mb-1">Hunian</label><select name="statusHunian" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white">' + ['Tetap', 'Kontrak/Kos', 'Pindah'].map(function (s) { return '<option value="' + s + '"' + (ex && ex.statusHunian === s ? ' selected' : '') + '>' + s + '</option>'; }).join('') + '</select></div></div>' +
             '<div class="grid grid-cols-2 gap-3"><div><label class="block text-xs font-semibold mb-1">Alamat / Gang *</label><input name="alamat" required value="' + esc(ex ? ex.alamat : '') + '" class="w-full px-3 py-2 rounded-xl border border-slate-200" /></div><div><label class="block text-xs font-semibold mb-1">No. HP / WA</label><input name="noHp" value="' + esc(ex ? ex.noHp : '') + '" class="w-full px-3 py-2 rounded-xl border border-slate-200" /></div></div>' +
-            '<div class="flex justify-end gap-2 pt-3 border-t border-slate-100"><button type="button" id="warga-cancel" class="px-4 py-2 rounded-xl border border-slate-200">Batal</button><button type="submit" class="px-4 py-2 rounded-xl bg-emerald-600 text-white font-semibold">Simpan</button></div>' +
-          '</form>'
+            akunBlock +
+            '<div class="flex justify-end gap-2 pt-3 border-t border-slate-100"><button type="button" id="warga-cancel" class="px-4 py-2 rounded-xl border border-slate-200">Batal</button><button type="submit" id="warga-submit-btn" class="px-4 py-2 rounded-xl bg-emerald-600 text-white font-semibold">Simpan Data Warga</button></div>' +
+          '</form>',
+          'max-w-xl'
         );
         document.getElementById('warga-cancel').addEventListener('click', closeModal);
-        document.getElementById('form-warga').addEventListener('submit', function (e) {
+        if (hasAkun) {
+          document.getElementById('btn-warga-reset-pass').addEventListener('click', async function () {
+            try {
+              await supabaseSendPasswordReset(ex.emailAkun);
+              showToast('Tautan reset password dikirim ke ' + ex.emailAkun + '.');
+            } catch (err) {
+              showToast('Gagal kirim reset: ' + ((err && err.message) ? err.message : 'Cek email'), 'error');
+            }
+          });
+        } else {
+          const chk = document.getElementById('chk-warga-akun');
+          const box = document.getElementById('warga-akun-fields');
+          const inpE = document.getElementById('inp-warga-email');
+          const inpP = document.getElementById('inp-warga-pass');
+          chk.addEventListener('change', function () {
+            box.classList.toggle('hidden', !chk.checked);
+            inpE.required = chk.checked;
+            inpP.required = chk.checked;
+          });
+        }
+        document.getElementById('form-warga').addEventListener('submit', async function (e) {
           e.preventDefault();
           const fd = new FormData(e.target);
-          const rec = { id: ex ? ex.id : uid('w'), noKK: String(fd.get('noKK')).trim(), nik: String(fd.get('nik')).trim(), nama: String(fd.get('nama')).trim(), jk: String(fd.get('jk')), tglLahir: String(fd.get('tglLahir')), statusKeluarga: String(fd.get('statusKeluarga')), pekerjaan: String(fd.get('pekerjaan')).trim() || '-', statusHunian: String(fd.get('statusHunian')), alamat: String(fd.get('alamat')).trim(), noHp: String(fd.get('noHp')).trim() || '-' };
-          if (ex) { state.data.warga[state.data.warga.findIndex(function (w) { return w.id === ex.id; })] = rec; logActivity('Edit Warga', rec.nama); }
-          else { state.data.warga.push(rec); logActivity('Tambah Warga', rec.nama); }
-          saveState(); closeModal(); renderAll(); showToast('Data warga tersimpan.');
+          const rec = {
+            id: ex ? ex.id : uid('w'),
+            noKK: String(fd.get('noKK')).trim(),
+            nik: String(fd.get('nik')).trim(),
+            nama: String(fd.get('nama')).trim(),
+            jk: String(fd.get('jk')),
+            tglLahir: String(fd.get('tglLahir')),
+            statusKeluarga: String(fd.get('statusKeluarga')),
+            pekerjaan: String(fd.get('pekerjaan')).trim() || '-',
+            statusHunian: String(fd.get('statusHunian')),
+            alamat: String(fd.get('alamat')).trim(),
+            noHp: String(fd.get('noHp')).trim() || '-',
+            emailAkun: ex && ex.emailAkun ? ex.emailAkun : '',
+            authUserId: ex && ex.authUserId ? ex.authUserId : ''
+          };
+          const buatAkun = !hasAkun && !!fd.get('buatAkun');
+          if (buatAkun) {
+            const email = String(fd.get('emailAkun') || '').trim().toLowerCase();
+            const pw = String(fd.get('passAkun') || '');
+            if (!email || pw.length < 6) { showToast('Email valid dan password min. 6 karakter wajib diisi.', 'error'); return; }
+            if ((state.data.users || []).some(function (u) { return u.username === email; })) { showToast('Email ' + email + ' sudah terdaftar pada warga lain.', 'error'); return; }
+            const btn = document.getElementById('warga-submit-btn');
+            if (btn) { btn.disabled = true; btn.textContent = 'Mendaftarkan Akun...'; }
+            try {
+              if (isSupabaseAuthMode()) {
+                const res = await supabaseSignUpUser(email, pw, rec.nama, 'warga');
+                rec.emailAkun = email;
+                rec.authUserId = res.id;
+                state.data.users.push({ id: res.id, wargaId: rec.id, username: email, nama: rec.nama, role: 'warga', passPlainDemo: '', passHash: '' });
+              } else {
+                const newUid = uid('u');
+                rec.emailAkun = email;
+                rec.authUserId = newUid;
+                state.data.users.push({ id: newUid, wargaId: rec.id, username: email, nama: rec.nama, role: 'warga', passPlainDemo: '', passHash: await hashPassword(pw) });
+              }
+            } catch (err) {
+              showToast('Gagal daftar akun login: ' + ((err && err.message) ? err.message : 'Cek email'), 'error');
+              if (btn) { btn.disabled = false; btn.textContent = 'Simpan Data Warga'; }
+              return;
+            }
+          }
+          if (ex) {
+            Object.assign(ex, rec);
+            const linkedU = (state.data.users || []).find(function (u) { return u.wargaId === ex.id || (ex.authUserId && u.id === ex.authUserId); });
+            if (linkedU) linkedU.nama = rec.nama;
+            logActivity('Edit Warga', rec.nama);
+          } else {
+            state.data.warga.push(rec);
+            logActivity('Tambah Warga', rec.nama + (buatAkun ? ' (+Akun Login)' : ''));
+          }
+          saveState(); closeModal(); renderAll();
+          showToast(buatAkun ? 'Data warga & akun login (' + rec.emailAkun + ') berhasil disimpan!' : (ex ? 'Data warga diperbarui.' : 'Warga baru ditambahkan.'));
         });
       }
 
@@ -4599,6 +4855,43 @@
           setViewMode('app');
           showToast('Selamat datang, ' + m.nama + '!');
         });
+        const btnForgot = document.getElementById('btn-forgot-password');
+        if (btnForgot) btnForgot.addEventListener('click', function () {
+          openForgotPasswordModal(document.getElementById('login-username') ? document.getElementById('login-username').value : '');
+        });
+        const btnMyPass = document.getElementById('btn-my-password');
+        if (btnMyPass) btnMyPass.addEventListener('click', function () { openMyPasswordModal(); });
+        document.getElementById('users-list-grid').addEventListener('change', async function (e) {
+          const sel = e.target.closest('select[data-set-role]');
+          if (!sel || !requireRole(['admin'], 'Mengubah peran akun')) return;
+          const uidTarget = sel.getAttribute('data-set-role');
+          const newRole = sel.value;
+          const u = (state.data.users || []).find(function (x) { return x.id === uidTarget; });
+          if (!u || u.role === 'super_admin') return;
+          if (isSupabaseAuthMode()) {
+            try {
+              await supabaseUpdateProfileRole(uidTarget, newRole);
+            } catch (err) {
+              showToast('Gagal ubah peran di Supabase: ' + ((err && err.message) ? err.message : 'Pastikan SQL Produksi terbaru sudah dijalankan'), 'error');
+              renderUsers();
+              return;
+            }
+          }
+          u.role = newRole;
+          logActivity('Ubah Peran', u.nama + ' -> ' + newRole);
+          saveState(); renderUsers(); showToast('Peran ' + u.nama + ' diperbarui ke ' + newRole + '.');
+        });
+        document.getElementById('users-list-grid').addEventListener('click', async function (e) {
+          const btnReset = e.target.closest('button[data-reset-email]');
+          if (!btnReset || !requireRole(['admin'], 'Mengirim reset password')) return;
+          const email = btnReset.getAttribute('data-reset-email');
+          try {
+            await supabaseSendPasswordReset(email);
+            showToast('Tautan reset password dikirim ke ' + email + '.');
+          } catch (err) {
+            showToast('Gagal kirim reset: ' + ((err && err.message) ? err.message : 'Cek email'), 'error');
+          }
+        });
         document.getElementById('btn-toggle-pass').addEventListener('click', function () {
           const inp = document.getElementById('login-password');
           inp.type = inp.type === 'password' ? 'text' : 'password';
@@ -4633,6 +4926,13 @@
         if (state.dbConfig.enabled && state.dbConfig.url && state.dbConfig.anonKey) {
           pullFromSupabase(true);
         }
+        try {
+          if (location.hash && location.hash.indexOf('type=recovery') !== -1) {
+            const hp = new URLSearchParams(location.hash.replace(/^#/, ''));
+            const recToken = hp.get('access_token');
+            if (recToken) openMyPasswordModal(recToken);
+          }
+        } catch (e) {}
       });
     })();
   </script>
