@@ -85,6 +85,7 @@
           <a href="#pub-transparansi" class="hover:text-emerald-700 transition-colors">Transparansi</a>
           <a href="#pub-umkm" class="hover:text-emerald-700 transition-colors">UMKM Warga</a>
           <a href="#pub-agenda" class="hover:text-emerald-700 transition-colors">Agenda & Ronda</a>
+          <a href="#pub-aduan" class="hover:text-emerald-700 transition-colors font-semibold text-emerald-700">Aduan Warga</a>
           <a href="#pub-verifikasi" class="hover:text-emerald-700 transition-colors">Cek Surat</a>
           <a href="#pub-darurat" class="hover:text-rose-600 transition-colors">Darurat SOS</a>
         </nav>
@@ -213,6 +214,63 @@
             Hasil Polling Musyawarah
           </h3>
           <div id="pub-polling-list" class="space-y-3"></div>
+        </div>
+      </section>
+
+      <!-- Layanan Aduan, Laporan & Aspirasi Warga (Publik — Tanpa Login) -->
+      <section id="pub-aduan" class="bg-white rounded-2xl p-5 sm:p-6 border border-slate-200 shadow-sm space-y-5">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-slate-100 pb-4">
+          <div>
+            <p class="text-[11px] font-bold uppercase tracking-wider text-emerald-700">Layanan Terbuka Warga</p>
+            <h3 class="font-extrabold text-slate-900 text-lg sm:text-xl flex items-center gap-2 mt-0.5">
+              <i data-lucide="message-square-plus" class="w-5 h-5 text-emerald-600"></i>
+              Aduan, Laporan &amp; Aspirasi Warga RT 04
+            </h3>
+            <p class="text-xs text-slate-500 mt-1">Sampaikan laporan lingkungan, lampu jalan mati, usulan kerja bakti, atau aspirasi langsung ke pengurus RT 04 tanpa perlu login.</p>
+          </div>
+          <span class="self-start sm:self-center px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-semibold shrink-0">Terhubung ke Dasbor Pengurus</span>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <form id="form-pub-aduan" class="lg:col-span-5 space-y-3 bg-slate-50/70 p-4 rounded-2xl border border-slate-200/80">
+            <h4 class="font-bold text-slate-800 text-sm">Kirim Laporan atau Aspirasi</h4>
+            <div>
+              <label for="pub-aduan-pelapor" class="block text-xs font-semibold text-slate-700 mb-1">Nama Pelapor (opsional / bisa anonim)</label>
+              <input id="pub-aduan-pelapor" name="pelapor" type="text" placeholder="Kosongkan jika ingin sebagai Warga RT 04" class="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label for="pub-aduan-kategori" class="block text-xs font-semibold text-slate-700 mb-1">Kategori</label>
+                <select id="pub-aduan-kategori" name="kategori" class="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                  <option value="Infrastruktur">Infrastruktur / Lampu</option>
+                  <option value="Kebersihan">Kebersihan / Drainase</option>
+                  <option value="Keamanan">Keamanan / Ronda</option>
+                  <option value="Pelayanan">Pelayanan / Surat</option>
+                  <option value="Aspirasi">Usulan / Aspirasi</option>
+                </select>
+              </div>
+              <div>
+                <label for="pub-aduan-lokasi" class="block text-xs font-semibold text-slate-700 mb-1">Lokasi / Gang</label>
+                <input id="pub-aduan-lokasi" name="lokasi" type="text" placeholder="Mis. Gang Melati RT 04" class="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+              </div>
+            </div>
+            <div>
+              <label for="pub-aduan-isi" class="block text-xs font-semibold text-slate-700 mb-1">Uraian Laporan / Aspirasi *</label>
+              <textarea id="pub-aduan-isi" name="isi" rows="3" required placeholder="Tuliskan keluhan, kejadian, atau usulan Anda secara jelas..." class="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500"></textarea>
+            </div>
+            <button id="btn-pub-aduan-submit" type="submit" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition-colors inline-flex items-center justify-center gap-2">
+              <i data-lucide="send" class="w-4 h-4"></i>
+              Kirim Laporan ke Pengurus RT 04
+            </button>
+          </form>
+
+          <div class="lg:col-span-7 space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <h4 class="font-bold text-slate-800 text-sm">Pantauan Status &amp; Tindak Lanjut Terbaru</h4>
+              <span id="pub-aduan-count" class="text-xs font-semibold text-slate-500">0 laporan</span>
+            </div>
+            <div id="pub-aduan-list" class="space-y-2.5 max-h-[360px] overflow-y-auto pr-1"></div>
+          </div>
         </div>
       </section>
 
@@ -1315,6 +1373,29 @@
         'GRANT SELECT, INSERT, UPDATE ON public.sirt_store TO authenticated;',
         'GRANT SELECT ON public.sirt_public TO anon, authenticated;',
         'GRANT INSERT, UPDATE ON public.sirt_public TO authenticated;',
+        '',
+        '-- 5. Tabel Kotak Masuk Aduan Publik (warga bisa kirim laporan dari halaman depan tanpa login)',
+        'CREATE TABLE IF NOT EXISTS public.sirt_aduan_publik (',
+        '  id TEXT PRIMARY KEY,',
+        '  tanggal TEXT NOT NULL,',
+        '  pelapor TEXT NOT NULL,',
+        '  kategori TEXT NOT NULL,',
+        '  lokasi TEXT DEFAULT \'-\',',
+        '  isi TEXT NOT NULL,',
+        '  status TEXT DEFAULT \'Baru\',',
+        '  created_at TIMESTAMPTZ DEFAULT NOW()',
+        ');',
+        'ALTER TABLE public.sirt_aduan_publik ENABLE ROW LEVEL SECURITY;',
+        'DROP POLICY IF EXISTS "Publik kirim aduan" ON public.sirt_aduan_publik;',
+        'DROP POLICY IF EXISTS "Publik baca aduan" ON public.sirt_aduan_publik;',
+        'DROP POLICY IF EXISTS "Pengurus kelola aduan publik" ON public.sirt_aduan_publik;',
+        'CREATE POLICY "Publik kirim aduan" ON public.sirt_aduan_publik FOR INSERT WITH CHECK (true);',
+        'CREATE POLICY "Publik baca aduan" ON public.sirt_aduan_publik FOR SELECT USING (true);',
+        'CREATE POLICY "Pengurus kelola aduan publik" ON public.sirt_aduan_publik FOR UPDATE USING (',
+        '  EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = auth.uid() AND p.role IN (\'super_admin\',\'admin\',\'bendahara\',\'pengurus\'))',
+        ');',
+        'GRANT SELECT, INSERT ON public.sirt_aduan_publik TO anon, authenticated;',
+        'GRANT UPDATE, DELETE ON public.sirt_aduan_publik TO authenticated;',
         'NOTIFY pgrst, \'reload schema\';',
         '',
         '-- TETAPKAN AKUN PERTAMA ANDA SEBAGAI SUPER ADMIN (ganti email Anda lalu jalankan):',
@@ -2025,13 +2106,72 @@
           polling: Array.isArray(d.polling) ? d.polling : [],
           sos: Array.isArray(d.sos) ? d.sos : [],
           galeri: Array.isArray(d.galeri) ? d.galeri : [],
+          aduan: (Array.isArray(d.aduan) ? d.aduan : []).slice(0, 30).map(function (a) {
+            return { id: a.id, tanggal: a.tanggal, pelapor: a.pelapor, kategori: a.kategori, lokasi: a.lokasi || '-', isi: a.isi, status: a.status, tanggapan: a.tanggapan || '' };
+          }),
           suratPublic: (Array.isArray(d.surat) ? d.surat : []).map(function (s) {
             return { kode: s.kode, nomor: s.nomor, jenis: s.jenis, tanggal: s.tanggal, status: s.status };
           })
         };
       }
 
-      function openConflictModal(serverTime) {
+      async function pullPublicAduanQueue() {
+        const cfg = state.dbConfig;
+        const baseUrl = cleanSupabaseUrl(cfg.url);
+        if (!baseUrl.startsWith('https://') || !cfg.anonKey) return;
+        try {
+          const res = await fetch(baseUrl + '/rest/v1/sirt_aduan_publik?select=*&order=created_at.desc&limit=50', {
+            method: 'GET',
+            headers: getSupabaseHeaders(null, true)
+          });
+          if (!res.ok) return;
+          const rows = await res.json();
+          if (!Array.isArray(rows) || !rows.length) return;
+          if (!Array.isArray(state.data.aduan)) state.data.aduan = [];
+          const existingIds = new Set(state.data.aduan.map(function (a) { return a.id; }));
+          let added = 0;
+          rows.forEach(function (r) {
+            if (!existingIds.has(r.id)) {
+              state.data.aduan.unshift({
+                id: r.id,
+                tanggal: r.tanggal || todayISO(),
+                pelapor: r.pelapor || 'Warga RT 04',
+                kategori: r.kategori || 'Aspirasi',
+                lokasi: r.lokasi || '-',
+                isi: r.isi || '',
+                status: r.status || 'Baru',
+                tanggapan: ''
+              });
+              added++;
+            }
+          });
+          if (added > 0) saveState(true);
+        } catch (e) {}
+      }
+
+      async function pushPublicAduanToSupabase(item) {
+        const cfg = state.dbConfig;
+        const baseUrl = cleanSupabaseUrl(cfg.url);
+        if (!cfg.enabled || !baseUrl.startsWith('https://') || !cfg.anonKey) return false;
+        try {
+          const res = await fetch(baseUrl + '/rest/v1/sirt_aduan_publik', {
+            method: 'POST',
+            headers: getSupabaseHeaders({ 'Content-Type': 'application/json', 'Prefer': 'return=minimal' }, true),
+            body: JSON.stringify([{
+              id: item.id,
+              tanggal: item.tanggal,
+              pelapor: item.pelapor,
+              kategori: item.kategori,
+              lokasi: item.lokasi || '-',
+              isi: item.isi,
+              status: item.status || 'Baru'
+            }])
+          });
+          return res.ok;
+        } catch (e) { return false; }
+      }
+
+            function openConflictModal(serverTime) {
         openModal('Deteksi Konflik Data Cloud',
           '<div class="space-y-3 text-sm">' +
             '<div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs leading-relaxed">' +
@@ -2168,6 +2308,8 @@
               if (Array.isArray(p.polling)) state.data.polling = p.polling;
               if (Array.isArray(p.sos)) state.data.sos = p.sos;
               if (Array.isArray(p.galeri)) state.data.galeri = p.galeri;
+              if (Array.isArray(p.aduan)) state.data.aduan = p.aduan;
+              await pullPublicAduanQueue();
               renderPublicPortal();
             }
             renderDbStatusUI();
@@ -2198,6 +2340,7 @@
           saveDbConfig();
           if (Array.isArray(rows) && rows.length && rows[0].payload && Array.isArray(rows[0].payload.warga)) {
             state.data = Object.assign(getDefaultData(), rows[0].payload);
+            await pullPublicAduanQueue();
             saveState(true);
             renderAll();
             if (!silent) showToast('Data berhasil ditarik dari Supabase Cloud!');
@@ -2554,7 +2697,31 @@
             }
           });
         }
+      
+        const pubAduanList = document.getElementById('pub-aduan-list');
+        const pubAduanCount = document.getElementById('pub-aduan-count');
+        const aduanArr = (state.data.aduan || []).slice().reverse();
+        if (pubAduanCount) pubAduanCount.textContent = aduanArr.length + ' laporan';
+        if (pubAduanList) {
+          pubAduanList.innerHTML = aduanArr.length ? aduanArr.slice(0, 12).map(function (a) {
+            const stCls = a.status === 'Selesai' ? 'bg-emerald-100 text-emerald-800' : a.status === 'Diproses' ? 'bg-amber-100 text-amber-800' : 'bg-rose-100 text-rose-800';
+            return '<div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50/50 space-y-1.5">' +
+              '<div class="flex items-center justify-between gap-2 flex-wrap">' +
+                '<div class="flex items-center gap-1.5 flex-wrap">' +
+                  '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold ' + stCls + '">' + esc(a.status || 'Baru') + '</span>' +
+                  '<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-200/70 text-slate-700">' + esc(a.kategori || 'Aspirasi') + '</span>' +
+                  (a.lokasi && a.lokasi !== '-' ? '<span class="text-[10px] text-slate-500">• ' + esc(a.lokasi) + '</span>' : '') +
+                '</div>' +
+                '<span class="text-[10px] text-slate-400">' + esc(formatDateID(a.tanggal)) + '</span>' +
+              '</div>' +
+              '<p class="text-xs text-slate-800 leading-relaxed">' + esc(a.isi) + '</p>' +
+              '<p class="text-[11px] text-slate-500">Pelapor: <strong class="text-slate-700">' + esc(a.pelapor || 'Warga RT 04') + '</strong></p>' +
+              (a.tanggapan ? '<div class="mt-1.5 p-2 rounded-lg bg-emerald-50 border border-emerald-200/80 text-[11px] text-emerald-900"><strong>Tanggapan Pengurus:</strong> ' + esc(a.tanggapan) + '</div>' : '') +
+            '</div>';
+          }).join('') : '<div class="p-6 rounded-xl border border-dashed border-slate-200 text-center text-xs text-slate-500">Belum ada laporan warga. Sampaikan aduan atau aspirasi pertama Anda lewat formulir di samping.</div>';
+        }
       }
+
 
       // === RENDER DASHBOARD ===
       function renderDashboard() {
@@ -4534,6 +4701,42 @@
         // Public UMKM filters & Verify Surat
         document.getElementById('pub-umkm-search').addEventListener('input', renderPublicPortal);
         document.getElementById('pub-umkm-cat').addEventListener('change', renderPublicPortal);
+        const formPubAduan = document.getElementById('form-pub-aduan');
+        if (formPubAduan) {
+          formPubAduan.addEventListener('submit', async function (e) {
+            e.preventDefault();
+            const fd = new FormData(e.target);
+            const isi = String(fd.get('isi') || '').trim();
+            if (!isi) return;
+            const item = {
+              id: uid('ad'),
+              tanggal: todayISO(),
+              pelapor: String(fd.get('pelapor') || '').trim() || 'Warga RT 04 (Anonim)',
+              kategori: String(fd.get('kategori') || 'Aspirasi'),
+              lokasi: String(fd.get('lokasi') || '').trim() || '-',
+              isi: isi,
+              status: 'Baru',
+              tanggapan: ''
+            };
+            const btn = document.getElementById('btn-pub-aduan-submit');
+            if (btn) { btn.disabled = true; btn.textContent = 'Mengirim Laporan...'; }
+            if (!Array.isArray(state.data.aduan)) state.data.aduan = [];
+            state.data.aduan.push(item);
+            let syncedPub = false;
+            if (isSupabaseAuthMode() && !state.dbConfig.accessToken) {
+              syncedPub = await pushPublicAduanToSupabase(item);
+              saveState(true);
+            } else {
+              saveState();
+              syncedPub = true;
+            }
+            e.target.reset();
+            renderPublicPortal();
+            renderAduan();
+            if (btn) { btn.disabled = false; btn.innerHTML = '<i data-lucide="send" class="w-4 h-4"></i> Kirim Laporan ke Pengurus RT 04'; if (window.lucide) lucide.createIcons(); }
+            showToast(syncedPub ? 'Laporan Anda terkirim ke Pengurus RT 04!' : 'Laporan tersimpan! (Jalankan SQL Produksi terbaru sekali di Supabase agar laporan publik tersinkron).');
+          });
+        }
         document.getElementById('form-pub-verify').addEventListener('submit', function (e) {
           e.preventDefault();
           const q = String(document.getElementById('input-pub-verify').value || '').trim().toLowerCase();
