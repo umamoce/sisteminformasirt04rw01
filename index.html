@@ -4256,17 +4256,45 @@
 
       function openPengurusForm(id) {
         const p = state.data.pengurus.find(function (x) { return x.id === id; }); if (!p) return;
-        const cleanNama = p.nama.indexOf('[Belum') !== -1 ? '' : p.nama;
+        const wargaList = (state.data.warga || []).slice().sort(function (a, b) { return String(a.nama).localeCompare(String(b.nama)); });
+        const matchedWarga = wargaList.find(function (w) { return (p.wargaId && w.id === p.wargaId) || w.nama === p.nama; });
+        const hasWarga = wargaList.length > 0;
+        const optsHtml = hasWarga
+          ? '<option value="">-- Pilih Warga RT 04 --</option>' + wargaList.map(function (w) {
+              const sel = (matchedWarga && matchedWarga.id === w.id) ? ' selected' : '';
+              return '<option value="' + esc(w.id) + '"' + sel + '>' + esc(w.nama) + ' (' + esc(w.alamat || '-') + ')</option>';
+            }).join('')
+          : '<option value="">Belum ada data warga di Buku Induk</option>';
         openModal('Edit Pengurus — ' + p.jabatan,
-          '<form id="form-pengurus" class="space-y-3 text-sm"><div><label class="block text-xs font-semibold mb-1">Nama Pengurus *</label><input name="nama" required value="' + esc(cleanNama) + '" class="w-full px-3 py-2 rounded-xl border" /></div><div><label class="block text-xs font-semibold mb-1">No. HP / WA</label><input name="noHp" value="' + esc(p.noHp === '-' ? '' : p.noHp) + '" class="w-full px-3 py-2 rounded-xl border" /></div><div><label class="block text-xs font-semibold mb-1">Bidang Tugas</label><textarea name="tugas" rows="2" class="w-full px-3 py-2 rounded-xl border">' + esc(p.tugas) + '</textarea></div><div class="flex justify-end gap-2 pt-3 border-t"><button type="button" id="pengurus-cancel" class="px-4 py-2 rounded-xl border">Batal</button><button type="submit" class="px-4 py-2 rounded-xl bg-emerald-600 text-white font-semibold">Simpan</button></div></form>'
+          (!hasWarga ? '<div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs">Tambahkan data warga terlebih dahulu di menu <strong>Data Warga</strong> agar dapat ditunjuk sebagai pengurus RT 04.</div>' : '') +
+          '<form id="form-pengurus" class="space-y-3 text-sm">' +
+            '<div><label class="block text-xs font-semibold mb-1">Pilih Warga (Pengurus) *</label><select id="pengurus-warga-sel" name="wargaId" required' + (!hasWarga ? ' disabled' : '') + ' class="w-full px-3 py-2 rounded-xl border bg-white">' + optsHtml + '</select></div>' +
+            '<div><label class="block text-xs font-semibold mb-1">No. HP / WA (otomatis dari data warga)</label><input id="pengurus-nohp-inp" name="noHp" value="' + esc(p.noHp === '-' ? '' : p.noHp) + '" class="w-full px-3 py-2 rounded-xl border" /></div>' +
+            '<div><label class="block text-xs font-semibold mb-1">Bidang Tugas</label><textarea name="tugas" rows="2" class="w-full px-3 py-2 rounded-xl border">' + esc(p.tugas) + '</textarea></div>' +
+            '<div class="flex justify-end gap-2 pt-3 border-t"><button type="button" id="pengurus-cancel" class="px-4 py-2 rounded-xl border">Batal</button><button type="submit"' + (!hasWarga ? ' disabled' : '') + ' class="px-4 py-2 rounded-xl bg-emerald-600 text-white font-semibold disabled:opacity-50">Simpan</button></div>' +
+          '</form>'
         );
         document.getElementById('pengurus-cancel').addEventListener('click', closeModal);
+        const selW = document.getElementById('pengurus-warga-sel');
+        const inpHp = document.getElementById('pengurus-nohp-inp');
+        if (selW && inpHp) {
+          selW.addEventListener('change', function () {
+            const w = wargaList.find(function (x) { return x.id === selW.value; });
+            if (w && w.noHp && w.noHp !== '-') inpHp.value = w.noHp;
+          });
+        }
         document.getElementById('form-pengurus').addEventListener('submit', function (e) {
           e.preventDefault();
           const fd = new FormData(e.target);
-          p.nama = String(fd.get('nama')).trim(); p.noHp = String(fd.get('noHp')).trim() || '-'; p.tugas = String(fd.get('tugas')).trim();
+          const wid = String(fd.get('wargaId') || '');
+          const w = wargaList.find(function (x) { return x.id === wid; });
+          if (!w) { showToast('Pilih warga terlebih dahulu.', 'error'); return; }
+          p.wargaId = w.id;
+          p.nama = w.nama;
+          p.noHp = String(fd.get('noHp')).trim() || (w.noHp || '-');
+          p.tugas = String(fd.get('tugas')).trim();
           logActivity('Edit Pengurus', p.jabatan + ': ' + p.nama);
-          saveState(); closeModal(); renderAll(); showToast('Pengurus diperbarui.');
+          saveState(); closeModal(); renderAll(); showToast('Pengurus ' + p.jabatan + ' diperbarui.');
         });
       }
 
@@ -4321,24 +4349,39 @@
       function openUserForm() {
         if (!requireRole(['admin'], 'Menambah akun')) return;
         const isSupa = isSupabaseAuthMode();
-        openModal('Tambah Akun Login Baru',
-          (isSupa ? '<div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs leading-relaxed">Akun baru akan <strong>otomatis didaftarkan ke Supabase Authentication</strong>. Gunakan domain email aktif (mis. <strong>@gmail.com</strong> / <strong>@yahoo.com</strong>) dan password min. 6 karakter.</div>' : '') +
+        const usedWargaIds = new Set((state.data.users || []).map(function (u) { return u.wargaId; }).filter(Boolean));
+        const eligibleWarga = (state.data.warga || []).filter(function (w) {
+          return !w.emailAkun && !usedWargaIds.has(w.id);
+        }).sort(function (a, b) { return String(a.nama).localeCompare(String(b.nama)); });
+        const hasEligible = eligibleWarga.length > 0;
+        const wargaOpts = hasEligible
+          ? '<option value="">-- Pilih Warga RT 04 --</option>' + eligibleWarga.map(function (w) {
+              return '<option value="' + esc(w.id) + '">' + esc(w.nama) + ' (' + esc(w.alamat || '-') + ' • NIK ' + esc(String(w.nik || '').slice(-4)) + ')</option>';
+            }).join('')
+          : '<option value="">Tidak ada warga yang belum memiliki akun</option>';
+
+        openModal('Tambah Akun Login Baru (Dari Data Warga)',
+          (isSupa ? '<div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs leading-relaxed">Akun baru otomatis terhubung ke <strong>Buku Induk Warga</strong> &amp; didaftarkan ke <strong>Supabase Authentication</strong>. Gunakan domain email aktif (mis. <strong>@gmail.com</strong>) dan password min. 6 karakter.</div>' : '') +
+          (!hasEligible ? '<div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs leading-relaxed">Semua warga yang terdata sudah memiliki akun login (atau Buku Induk Warga masih kosong). Tambahkan warga terlebih dahulu di menu <strong>Data Warga</strong>.</div>' : '') +
           '<form id="form-user" class="space-y-3 text-sm">' +
-            '<div><label class="block text-xs font-semibold mb-1">Nama *</label><input name="nama" required class="w-full px-3 py-2 rounded-xl border" /></div>' +
+            '<div><label class="block text-xs font-semibold mb-1">Pilih Warga RT 04 *</label><select name="wargaId" required' + (!hasEligible ? ' disabled' : '') + ' class="w-full px-3 py-2 rounded-xl border bg-white">' + wargaOpts + '</select></div>' +
             '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">' +
-              '<div><label class="block text-xs font-semibold mb-1">' + (isSupa ? 'Email Akun *' : 'Username *') + '</label><input name="username" type="' + (isSupa ? 'email' : 'text') + '" required placeholder="' + (isSupa ? 'warga.rt04@gmail.com' : 'mis. sekretaris') + '" class="w-full px-3 py-2 rounded-xl border" /></div>' +
-              '<div><label class="block text-xs font-semibold mb-1">Peran</label><select name="role" class="w-full px-3 py-2 rounded-xl border bg-white"><option value="admin">Admin RT</option><option value="bendahara">Bendahara</option><option value="warga" selected>Warga</option></select></div>' +
+              '<div><label class="block text-xs font-semibold mb-1">' + (isSupa ? 'Email Akun Aktif *' : 'Username *') + '</label><input name="username" type="' + (isSupa ? 'email' : 'text') + '" required' + (!hasEligible ? ' disabled' : '') + ' placeholder="' + (isSupa ? 'warga.rt04@gmail.com' : 'mis. sekretaris') + '" class="w-full px-3 py-2 rounded-xl border" /></div>' +
+              '<div><label class="block text-xs font-semibold mb-1">Peran</label><select name="role"' + (!hasEligible ? ' disabled' : '') + ' class="w-full px-3 py-2 rounded-xl border bg-white"><option value="warga" selected>Warga</option><option value="pengurus">Pengurus RT</option><option value="bendahara">Bendahara</option><option value="admin">Admin RT</option></select></div>' +
             '</div>' +
-            '<div><label class="block text-xs font-semibold mb-1">Password * (min. 6 karakter)</label><input name="password" type="password" required minlength="6" class="w-full px-3 py-2 rounded-xl border" /></div>' +
-            '<div class="flex justify-end gap-2 pt-3 border-t"><button type="button" id="user-cancel" class="px-4 py-2 rounded-xl border">Batal</button><button type="submit" id="user-submit-btn" class="px-4 py-2 rounded-xl bg-emerald-600 text-white font-semibold">Simpan &amp; Daftarkan</button></div>' +
+            '<div><label class="block text-xs font-semibold mb-1">Password * (min. 6 karakter)</label><input name="password" type="password" required minlength="6"' + (!hasEligible ? ' disabled' : '') + ' class="w-full px-3 py-2 rounded-xl border" /></div>' +
+            '<div class="flex justify-end gap-2 pt-3 border-t"><button type="button" id="user-cancel" class="px-4 py-2 rounded-xl border">Batal</button><button type="submit" id="user-submit-btn"' + (!hasEligible ? ' disabled' : '') + ' class="px-4 py-2 rounded-xl bg-emerald-600 text-white font-semibold disabled:opacity-50">Simpan &amp; Daftarkan</button></div>' +
           '</form>'
         );
         document.getElementById('user-cancel').addEventListener('click', closeModal);
         document.getElementById('form-user').addEventListener('submit', async function (e) {
           e.preventDefault();
           const fd = new FormData(e.target);
+          const wid = String(fd.get('wargaId') || '');
+          const warga = (state.data.warga || []).find(function (w) { return w.id === wid; });
+          if (!warga) { showToast('Pilih warga dari Buku Induk terlebih dahulu.', 'error'); return; }
           const un = String(fd.get('username')).trim().toLowerCase().replace(/\s+/g, '');
-          const nama = String(fd.get('nama')).trim();
+          const nama = warga.nama;
           const role = String(fd.get('role'));
           const pw = String(fd.get('password'));
           if (state.data.users.some(function (u) { return u.username === un; })) { showToast('Akun ' + un + ' sudah ada.', 'error'); return; }
@@ -4347,21 +4390,26 @@
             if (btn) { btn.disabled = true; btn.textContent = 'Mendaftarkan ke Supabase...'; }
             try {
               const res = await supabaseSignUpUser(un, pw, nama, role);
-              state.data.users.push({ id: res.id, username: un, nama: nama, role: role, passPlainDemo: '', passHash: '' });
-              logActivity('Tambah Akun Supabase', un + ' (' + role + ')');
+              warga.emailAkun = un;
+              warga.authUserId = res.id;
+              state.data.users.push({ id: res.id, wargaId: warga.id, username: un, nama: nama, role: role, passPlainDemo: '', passHash: '' });
+              logActivity('Tambah Akun Supabase', nama + ' (' + un + ' • ' + role + ')');
               saveState(); closeModal(); renderAll();
               showToast(res.needsConfirm
-                ? 'Akun ' + un + ' terdaftar di Supabase! Pastikan konfirmasi email (atau matikan Confirm Email di Supabase).'
-                : 'Akun ' + un + ' otomatis terdaftar di Supabase & siap langsung login!');
+                ? 'Akun ' + nama + ' terdaftar di Supabase! Pastikan Confirm Email sudah dimatikan.'
+                : 'Akun ' + nama + ' (' + un + ') otomatis tertaut ke Data Warga & siap login!');
             } catch (err) {
               showToast('Gagal daftar ke Supabase: ' + ((err && err.message) ? err.message : 'Cek koneksi'), 'error');
               if (btn) { btn.disabled = false; btn.textContent = 'Simpan & Daftarkan'; }
             }
             return;
           }
-          state.data.users.push({ id: uid('u'), username: un, nama: nama, role: role, passPlainDemo: '', passHash: await hashPassword(pw) });
-          logActivity('Tambah Akun', '@' + un);
-          saveState(); closeModal(); renderAll(); showToast('Akun @' + un + ' ditambahkan.');
+          const newUid = uid('u');
+          warga.emailAkun = un;
+          warga.authUserId = newUid;
+          state.data.users.push({ id: newUid, wargaId: warga.id, username: un, nama: nama, role: role, passPlainDemo: '', passHash: await hashPassword(pw) });
+          logActivity('Tambah Akun', nama + ' (@' + un + ')');
+          saveState(); closeModal(); renderAll(); showToast('Akun ' + nama + ' ditambahkan & tertaut ke Data Warga.');
         });
       }
 
