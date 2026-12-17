@@ -1181,6 +1181,23 @@
             <div id="users-list-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
           </div>
 
+          <!-- Kelola Kontak Darurat & Siaga (SOS) — Khusus Admin -->
+          <div id="panel-kelola-sos" class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 class="font-bold text-slate-900 text-base flex items-center gap-2">
+                  <i data-lucide="phone-call" class="w-4 h-4 text-rose-600"></i>
+                  Kelola Kontak Darurat &amp; Siaga (SOS)
+                </h3>
+                <p class="text-xs text-slate-500 mt-0.5">Hanya Admin RT / Super Admin yang dapat menambah, mengubah, atau menghapus nomor SOS yang tampil di Portal Publik.</p>
+              </div>
+              <button id="btn-add-sos" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs sm:text-sm font-semibold shadow-sm self-start sm:self-auto">
+                <i data-lucide="plus" class="w-4 h-4"></i> Tambah Kontak SOS
+              </button>
+            </div>
+            <div id="sos-admin-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+          </div>
+
           <!-- Log Aktivitas Pengurus (Audit Trail) -->
           <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-3">
             <div class="flex items-center justify-between gap-2">
@@ -2104,7 +2121,7 @@
           agenda: Array.isArray(d.agenda) ? d.agenda : [],
           ronda: Array.isArray(d.ronda) ? d.ronda : [],
           polling: Array.isArray(d.polling) ? d.polling : [],
-          sos: Array.isArray(d.sos) ? d.sos : [],
+          kontakDarurat: Array.isArray(d.kontakDarurat) ? d.kontakDarurat : [],
           galeri: Array.isArray(d.galeri) ? d.galeri : [],
           aduan: (Array.isArray(d.aduan) ? d.aduan : []).slice(0, 30).map(function (a) {
             return { id: a.id, tanggal: a.tanggal, pelapor: a.pelapor, kategori: a.kategori, lokasi: a.lokasi || '-', isi: a.isi, status: a.status, tanggapan: a.tanggapan || '' };
@@ -2306,7 +2323,7 @@
               if (Array.isArray(p.agenda)) state.data.agenda = p.agenda;
               if (Array.isArray(p.ronda)) state.data.ronda = p.ronda;
               if (Array.isArray(p.polling)) state.data.polling = p.polling;
-              if (Array.isArray(p.sos)) state.data.sos = p.sos;
+              if (Array.isArray(p.kontakDarurat)) state.data.kontakDarurat = p.kontakDarurat;
               if (Array.isArray(p.galeri)) state.data.galeri = p.galeri;
               if (Array.isArray(p.aduan)) state.data.aduan = p.aduan;
               await pullPublicAduanQueue();
@@ -3597,7 +3614,25 @@
         }).join('');
       }
 
-      function applyAuthUI() {
+      function renderSosAdmin() {
+        const panel = document.getElementById('panel-kelola-sos');
+        const grid = document.getElementById('sos-admin-grid');
+        if (!panel || !grid) return;
+        panel.classList.toggle('hidden', !isAdmin());
+        if (!isAdmin()) return;
+        const list = state.data.kontakDarurat || [];
+        grid.innerHTML = list.length ? list.map(function (k) {
+          return '<div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50/50 flex flex-col justify-between gap-2.5">' +
+            '<div><span class="text-[10px] font-bold uppercase text-rose-700">' + esc(k.kategori) + '</span><p class="font-bold text-slate-900 text-sm mt-0.5">' + esc(k.nama) + '</p><p class="text-xs font-mono text-slate-600 mt-0.5">' + esc(k.nomor) + '</p></div>' +
+            '<div class="flex items-center justify-end gap-1.5 pt-2 border-t border-slate-200/70">' +
+              '<button type="button" data-edit-sos="' + esc(k.id) + '" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-100">Edit</button>' +
+              '<button type="button" data-del-sos="' + esc(k.id) + '" class="px-2 py-1 text-xs text-rose-600 hover:underline">Hapus</button>' +
+            '</div>' +
+          '</div>';
+        }).join('') : '<div class="sm:col-span-2 lg:col-span-3 p-4 rounded-xl border border-dashed border-slate-300 text-center text-xs text-slate-500">Belum ada kontak SOS. Klik Tambah Kontak SOS di kanan atas.</div>';
+      }
+
+            function applyAuthUI() {
         if (state.currentUser) {
           const roleMap = { super_admin: 'Super Admin', admin: 'Admin RT', bendahara: 'Bendahara', pengurus: 'Pengurus RT', warga: 'Warga RT 04' };
           document.getElementById('header-user-name').textContent = state.currentUser.nama;
@@ -3626,7 +3661,7 @@
           renderSmartRT();
           renderAduan();
           renderProfil();
-          renderUsers();
+          renderUsers(); renderSosAdmin();
         }
         if (window.lucide) window.lucide.createIcons();
       }
@@ -3756,17 +3791,94 @@
       }
 
       // === MODALS ===
+      function openSosForm(editId, reopenSosAfter) {
+        if (!requireRole(['admin'], 'Mengelola Kontak SOS')) return;
+        const list = state.data.kontakDarurat || [];
+        const ex = editId ? list.find(function (k) { return k.id === editId; }) : null;
+        const kats = ['Darurat Nasional', 'Kesehatan / Ambulans', 'Keamanan / Polisi', 'Pemadam Kebakaran', 'Balai Desa', 'Pengurus RT 04', 'Utilitas / PLN / PDAM', 'Lainnya'];
+        openModal(ex ? 'Edit Kontak Darurat (SOS)' : 'Tambah Kontak Darurat (SOS)',
+          '<form id="form-sos" class="space-y-3 text-sm">' +
+            '<div><label class="block text-xs font-semibold mb-1">Kategori *</label><select name="kategori" class="w-full px-3 py-2 rounded-xl border bg-white">' +
+              kats.map(function (c) { return '<option value="' + esc(c) + '"' + (ex && ex.kategori === c ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') +
+              (ex && kats.indexOf(ex.kategori) === -1 ? '<option value="' + esc(ex.kategori) + '" selected>' + esc(ex.kategori) + '</option>' : '') +
+            '</select></div>' +
+            '<div><label class="block text-xs font-semibold mb-1">Nama Kontak / Layanan *</label><input name="nama" required value="' + esc(ex ? ex.nama : '') + '" placeholder="Mis. Puskesmas Mejobo / Ketua RT 04" class="w-full px-3 py-2 rounded-xl border" /></div>' +
+            '<div><label class="block text-xs font-semibold mb-1">Nomor Telepon / WA *</label><input name="nomor" required value="' + esc(ex ? ex.nomor : '') + '" placeholder="Mis. 112 atau 0821-7040-6427" class="w-full px-3 py-2 rounded-xl border font-mono" /></div>' +
+            '<div class="flex justify-end gap-2 pt-3 border-t"><button type="button" id="sos-cancel" class="px-4 py-2 rounded-xl border">Batal</button><button type="submit" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-semibold">Simpan Kontak SOS</button></div>' +
+          '</form>'
+        );
+        document.getElementById('sos-cancel').addEventListener('click', function () {
+          closeModal();
+          if (reopenSosAfter) openSosModal();
+        });
+        document.getElementById('form-sos').addEventListener('submit', function (e) {
+          e.preventDefault();
+          if (!requireRole(['admin'], 'Menyimpan Kontak SOS')) return;
+          const fd = new FormData(e.target);
+          const rec = {
+            id: ex ? ex.id : uid('sos'),
+            kategori: String(fd.get('kategori') || 'Lainnya').trim(),
+            nama: String(fd.get('nama') || '').trim(),
+            nomor: String(fd.get('nomor') || '').trim()
+          };
+          if (!rec.nama || !rec.nomor) { showToast('Nama dan nomor kontak wajib diisi.', 'error'); return; }
+          if (!Array.isArray(state.data.kontakDarurat)) state.data.kontakDarurat = [];
+          if (ex) {
+            Object.assign(ex, rec);
+            logActivity('Edit Kontak SOS', rec.nama + ' (' + rec.nomor + ')');
+          } else {
+            state.data.kontakDarurat.push(rec);
+            logActivity('Tambah Kontak SOS', rec.nama + ' (' + rec.nomor + ')');
+          }
+          saveState(); closeModal(); renderAll();
+          showToast(ex ? 'Kontak SOS diperbarui.' : 'Kontak SOS baru ditambahkan.');
+          if (reopenSosAfter) openSosModal();
+        });
+      }
+
       function openSosModal() {
+        const canEdit = isAdmin();
+        const list = state.data.kontakDarurat || [];
         openModal('Kontak Darurat & Siaga Lingkungan (SOS)',
           '<div class="space-y-3 text-sm">' +
-            '<p class="text-xs text-slate-500">Hubungi nomor darurat lokal atau pengurus RT 04 RW 01 Desa Hadiwarno secara langsung.</p>' +
-            '<div class="space-y-2">' +
-              (state.data.kontakDarurat || []).map(function (k) {
-                return '<div class="p-3 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between gap-2"><div><span class="text-[10px] font-bold uppercase text-rose-700">' + esc(k.kategori) + '</span><p class="font-bold text-slate-900 text-sm">' + esc(k.nama) + '</p><p class="text-xs font-mono text-slate-600">' + esc(k.nomor) + '</p></div><a href="tel:' + esc(k.nomor.replace(/[^0-9+]/g, '')) + '" class="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold shrink-0">Panggil</a></div>';
-              }).join('') +
+            '<div class="flex items-center justify-between gap-2">' +
+              '<p class="text-xs text-slate-500">Hubungi nomor darurat lokal atau pengurus RT 04 RW 01 Desa Hadiwarno secara langsung.</p>' +
+              (canEdit ? '<button type="button" id="btn-modal-add-sos" class="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold shrink-0">+ Tambah</button>' : '') +
             '</div>' +
-          '</div>'
+            '<div id="modal-sos-list" class="space-y-2">' +
+              (list.length ? list.map(function (k) {
+                return '<div class="p-3 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between gap-2">' +
+                  '<div class="min-w-0"><span class="text-[10px] font-bold uppercase text-rose-700">' + esc(k.kategori) + '</span><p class="font-bold text-slate-900 text-sm truncate">' + esc(k.nama) + '</p><p class="text-xs font-mono text-slate-600">' + esc(k.nomor) + '</p></div>' +
+                  '<div class="flex items-center gap-1.5 shrink-0">' +
+                    (canEdit ? '<button type="button" data-modal-edit-sos="' + esc(k.id) + '" class="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold">Edit</button><button type="button" data-modal-del-sos="' + esc(k.id) + '" class="px-2 py-1.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold">Hapus</button>' : '') +
+                    '<a href="tel:' + esc(String(k.nomor || '').replace(/[^0-9+]/g, '')) + '" class="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold">Panggil</a>' +
+                  '</div>' +
+                '</div>';
+              }).join('') : '<p class="text-xs text-slate-500 text-center py-4">Belum ada kontak darurat tersimpan.</p>') +
+            '</div>' +
+          '</div>',
+          'max-w-xl'
         );
+        if (canEdit) {
+          const btnAdd = document.getElementById('btn-modal-add-sos');
+          if (btnAdd) btnAdd.addEventListener('click', function () { openSosForm(null, true); });
+          const listEl = document.getElementById('modal-sos-list');
+          if (listEl) {
+            listEl.addEventListener('click', function (e) {
+              const btnE = e.target.closest('button[data-modal-edit-sos]');
+              if (btnE) { openSosForm(btnE.getAttribute('data-modal-edit-sos'), true); return; }
+              const btnD = e.target.closest('button[data-modal-del-sos]');
+              if (btnD) {
+                const delId = btnD.getAttribute('data-modal-del-sos');
+                openConfirmModal('Hapus Kontak SOS', 'Hapus nomor kontak darurat ini dari daftar SOS?', function () {
+                  state.data.kontakDarurat = (state.data.kontakDarurat || []).filter(function (x) { return x.id !== delId; });
+                  logActivity('Hapus Kontak SOS', 'ID ' + delId);
+                  saveState(); renderAll(); showToast('Kontak SOS dihapus.'); openSosModal();
+                });
+              }
+            });
+          }
+        }
       }
 
       function openPrintLpjModal() {
@@ -5018,6 +5130,24 @@
         document.getElementById('btn-add-umkm').addEventListener('click', openUmkmForm);
         document.getElementById('btn-add-aduan').addEventListener('click', openAduanForm);
         document.getElementById('btn-add-user').addEventListener('click', openUserForm);
+        const btnAddSos = document.getElementById('btn-add-sos');
+        if (btnAddSos) btnAddSos.addEventListener('click', function () { openSosForm(null, false); });
+        const sosAdminGrid = document.getElementById('sos-admin-grid');
+        if (sosAdminGrid) {
+          sosAdminGrid.addEventListener('click', function (e) {
+            const btnE = e.target.closest('button[data-edit-sos]');
+            if (btnE) { openSosForm(btnE.getAttribute('data-edit-sos'), false); return; }
+            const btnD = e.target.closest('button[data-del-sos]');
+            if (btnD && requireRole(['admin'], 'Menghapus Kontak SOS')) {
+              const delId = btnD.getAttribute('data-del-sos');
+              openConfirmModal('Hapus Kontak SOS', 'Hapus nomor kontak darurat ini dari daftar SOS?', function () {
+                state.data.kontakDarurat = (state.data.kontakDarurat || []).filter(function (x) { return x.id !== delId; });
+                logActivity('Hapus Kontak SOS', 'ID ' + delId);
+                saveState(); renderAll(); showToast('Kontak SOS dihapus.');
+              });
+            }
+          });
+        }
 
         // Sub-tabs Warga
         ['individu', 'kk', 'mutasi', 'bansos'].forEach(function (k) {
@@ -5131,9 +5261,9 @@
           openConfirmModal('Kosongkan Data Contoh (Siap Pakai RT 04)', 'Semua data warga, kas, surat, agenda, UMKM, dan modul contoh akan dikosongkan. Profil RT 04 Hadiwarno dan akun login tetap dipertahankan.', function () {
             const keepProfil = state.data.profil;
             const keepUsers = state.data.users;
-            const keepSos = state.data.sos;
+            const keepSos = state.data.kontakDarurat;
             state.data = Object.assign(getDefaultData(), {
-              profil: keepProfil, users: keepUsers, sos: keepSos,
+              profil: keepProfil, users: keepUsers, kontakDarurat: keepSos,
               warga: [], mutasi: [], bansos: {}, transaksi: [], iuran: {}, surat: [], agenda: [],
               polling: [], galeri: [], inventaris: [], tamu: [], umkm: [], aduan: [],
               undangan: [], tabungan: [], posyandu: [], danaSosial: [], panitia: [], absensi: [], petaRumah: [],
@@ -5215,13 +5345,13 @@
               await supabaseUpdateProfileRole(uidTarget, newRole);
             } catch (err) {
               showToast('Gagal ubah peran di Supabase: ' + ((err && err.message) ? err.message : 'Pastikan SQL Produksi terbaru sudah dijalankan'), 'error');
-              renderUsers();
+              renderUsers(); renderSosAdmin();
               return;
             }
           }
           u.role = newRole;
           logActivity('Ubah Peran', u.nama + ' -> ' + newRole);
-          saveState(); renderUsers(); showToast('Peran ' + u.nama + ' diperbarui ke ' + newRole + '.');
+          saveState(); renderUsers(); renderSosAdmin(); showToast('Peran ' + u.nama + ' diperbarui ke ' + newRole + '.');
         });
         document.getElementById('users-list-grid').addEventListener('click', async function (e) {
           const btnEditU = e.target.closest('button[data-edit-user]');
